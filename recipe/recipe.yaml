@@ -12,7 +12,9 @@ source:
   sha256: e5c4e4cc0cf38530aa34ed9db3579e0bcfb8a130029f724196a7e8ec9be69748
 
 build:
-  number: 0
+  number: 1
+  dynamic_linking:
+    overlinking_behavior: error
 
 requirements:
   build:
@@ -21,15 +23,49 @@ requirements:
     - ${{ stdlib('c') }}
     - cmake
     - ninja
+  ignore_run_exports:
+    by_name:
+      # CMake needs a C++ compiler, but C++ is only used with BLAKE3_USE_TBB
+      - libcxx
+      - libstdcxx
   run_exports:
     - ${{ pin_subpackage('libblake3', upper_bound='x.x') }}
 
 tests:
   - package_contents:
+      strict: true
       lib:
         - blake3
       include:
         - blake3.h
+      files:
+        - if: unix
+          then:
+            - lib/libblake3.*
+            - lib/cmake/blake3/*.cmake
+            - lib/pkgconfig/libblake3.pc
+          else:
+            - Library/bin/blake3.dll
+            - Library/lib/blake3.lib
+            - Library/lib/cmake/blake3/*.cmake
+            - Library/lib/pkgconfig/libblake3.pc
+  - script:
+      - if: unix
+        then: cmake -S test -B build -GNinja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="${PREFIX}"
+        else: cmake -S test -B build -GNinja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="%LIBRARY_PREFIX%"
+      - cmake --build build
+      - if: unix
+        then: ./build/test_blake3
+        else: build\test_blake3.exe
+    requirements:
+      build:
+        - ${{ compiler('c') }}
+        - ${{ stdlib('c') }}
+        - cmake
+        - ninja
+    files:
+      recipe:
+        - test/
 
 about:
   license: Apache-2.0 OR CC0-1.0
